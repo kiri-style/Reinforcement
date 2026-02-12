@@ -1,0 +1,140 @@
+import numpy as np
+import matplotlib.pyplot as plt
+
+# ----- General Parameters -----
+T = 10000
+alpha = 0.5
+beta = 1.5
+student_id_suffix = 42  # <--- change this to your own ID suffix
+rng = np.random.default_rng(student_id_suffix)
+
+# Choose P in [1.5, 2.5]
+P = rng.uniform(1.5, 2.5)
+
+# Define the 5 prices
+prices = np.array([
+    alpha**2 * P,  # p0
+    alpha * P,     # p1
+    P,             # p2
+    beta * P,      # p3
+    (beta**2) * P  # p4
+])
+
+K = len(prices)  # 5 actions
+eta = 0.1        # learning rate for Exp3 (can be tuned empirically)
+
+def softmax(weights):
+    """Convert weight array into probability distribution."""
+    wsum = np.sum(weights)
+    return weights / wsum
+
+# ----- Multiplicative Weights initialization -----
+w = np.ones(K)  # initial weights
+
+# ----- Simulation for Question 1 -----
+rewards_q1 = np.zeros(T)
+
+for t in range(T):
+    # 1) Compute action probabilities
+    probs = softmax(w)
+
+    # 2) Sample an action
+    i_t = rng.choice(K, p=probs)
+
+    # 3) Generate reward for Q1: user picks us with probability 1/2
+    user_choice = rng.choice([0, 1])  # 0 => competitor, 1 => us
+    if user_choice == 1:
+        r_t = prices[i_t]
+    else:
+        r_t = 0.0
+
+    rewards_q1[t] = r_t
+
+    # 4) Update weights (Exp3 style)
+    est_reward = r_t / (probs[i_t] + 1e-15)
+    w[i_t] *= np.exp(eta * est_reward)
+
+# Compute cumulative and average rewards
+cum_rewards_q1 = np.cumsum(rewards_q1)
+avg_rewards_q1 = cum_rewards_q1 / np.arange(1, T+1)
+
+print("===== Question 1 =====")
+print(f"Random seed / ID suffix: {student_id_suffix}")
+print(f"Base price P: {P:.3f}")
+print("Possible prices:", prices)
+print(f"Total reward (Q1): {cum_rewards_q1[-1]:.3f}")
+print(f"Final average reward (Q1): {avg_rewards_q1[-1]:.3f}")
+
+# Plot average reward over time
+plt.figure(figsize=(8,5))
+plt.plot(avg_rewards_q1, label="Average Reward (Q1)")
+plt.xlabel("Round")
+plt.ylabel("Average reward")
+plt.title("Question 1: Evolution of Average Reward")
+plt.legend()
+plt.show()
+
+# ----- Simulation for Question 2 -----
+w = np.ones(K)  # reset weights
+rewards_q2 = np.zeros(T)
+change_point = T // 4
+
+for t in range(T):
+    probs = softmax(w)
+    i_t = rng.choice(K, p=probs)
+
+    # competitor's random price
+    competitor_price = rng.uniform(0,4)
+
+    if t < change_point:
+        # Phase 1 (random user)
+        user_choice = rng.choice([0, 1])  # 0 => competitor, 1 => us
+        if user_choice == 1:
+            r_t = prices[i_t]
+        else:
+            r_t = 0.0
+    else:
+        # Phase 2 (user picks the cheaper price)
+        my_price = prices[i_t]
+        if my_price < competitor_price:
+            r_t = my_price
+        elif abs(my_price - competitor_price) < 1e-8:
+            # Tiebreak random
+            user_choice = rng.choice([0, 1])
+            r_t = my_price if (user_choice == 1) else 0.0
+        else:
+            r_t = 0.0
+
+    rewards_q2[t] = r_t
+    est_reward = r_t / (probs[i_t] + 1e-15)
+    w[i_t] *= np.exp(eta * est_reward)
+
+cum_rewards_q2 = np.cumsum(rewards_q2)
+avg_rewards_q2 = cum_rewards_q2 / np.arange(1, T+1)
+
+print("===== Question 2 =====")
+print(f"Total reward (Q2): {cum_rewards_q2[-1]:.3f}")
+print(f"Final average reward (Q2): {avg_rewards_q2[-1]:.3f}")
+
+# Plot average reward over time for Q2
+plt.figure(figsize=(8,5))
+plt.plot(avg_rewards_q2, color='orange', label="Average Reward (Q2)")
+plt.axvline(change_point, color='red', linestyle='--', label="T/4")
+plt.xlabel("Round")
+plt.ylabel("Average reward")
+plt.title("Question 2: Evolution of Average Reward")
+plt.legend()
+plt.show()
+
+# Compare final average reward in Q1 vs Q2
+print(f"Final average reward (Q1) = {avg_rewards_q1[-1]:.3f}")
+print(f"Final average reward (Q2) = {avg_rewards_q2[-1]:.3f}")
+
+# Optional: check final probability distribution over actions (Q2)
+final_probs_q2 = softmax(w)
+print("Final probability distribution (Q2):", final_probs_q2)
+plt.figure(figsize=(6,4))
+plt.bar(range(K), final_probs_q2)
+plt.xticks(range(K), [f"p{i}" for i in range(K)])
+plt.title("Question 2: Final Probability Distribution (MW/Exp3)")
+plt.show()
